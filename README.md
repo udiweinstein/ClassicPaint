@@ -60,7 +60,7 @@ open build/ClassicPaint.app
 
 ### Opening a downloaded copy
 
-The app is not notarized, so macOS Gatekeeper blocks it the first time:
+Official releases are signed with a Developer ID certificate and notarized by Apple, so they should open normally. If you build the app yourself (ad-hoc signed) or macOS still blocks it, use one of these:
 
 - Right-click the app, choose **Open**, then confirm, **or**
 - open **System Settings → Privacy & Security** and click **Open Anyway**, **or**
