@@ -757,41 +757,88 @@ final class BitmapPreviewView: NSView {
 
 func makeAppIcon(_ s: CGFloat) -> NSImage {
     NSImage(size: NSSize(width: s, height: s), flipped: true) { _ in
-        let u = s / 32
-        func R(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ c: NSColor) {
-            c.setFill(); NSRect(x: x * u, y: y * u, width: w * u, height: h * u).fill()
-        }
-        NSGraphicsContext.current?.shouldAntialias = false
-        // window frame
-        R(3, 4, 26, 24, W95.black)
-        R(3, 4, 25, 23, W95.white)
-        R(4, 5, 24, 22, W95.shadow)
-        R(4, 5, 23, 21, W95.face)
-        R(5, 6, 22, 3, W95.navy)
-        R(23, 7, 3, 1, W95.white)
-        // canvas
-        R(7, 10, 18, 15, W95.shadow)
-        R(8, 11, 17, 14, W95.white)
-        // a little painting
-        R(10, 13, 6, 5, NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
-        R(14, 16, 7, 6, NSColor(srgbRed: 0, green: 0, blue: 1, alpha: 1))
-        R(18, 12, 5, 4, NSColor(srgbRed: 1, green: 1, blue: 0, alpha: 1))
-        R(10, 20, 3, 3, NSColor(srgbRed: 0, green: 0.6, blue: 0, alpha: 1))
-        // the brush
-        let p = NSBezierPath()
-        p.move(to: NSPoint(x: 30 * u, y: 2 * u))
-        p.line(to: NSPoint(x: 19 * u, y: 15 * u))
-        p.lineWidth = 2.2 * u
-        NSColor(srgbRed: 0.55, green: 0.3, blue: 0.1, alpha: 1).setStroke()
+        let u = s / 100
+        func C(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> NSColor { NSColor(srgbRed: r, green: g, blue: b, alpha: 1) }
+        func P(_ x: CGFloat, _ y: CGFloat) -> NSPoint { NSPoint(x: x * u, y: y * u) }
         NSGraphicsContext.current?.shouldAntialias = true
-        p.stroke()
-        R(17, 14, 3, 3, W95.shadow)
-        let tip = NSBezierPath()
-        tip.move(to: NSPoint(x: 17 * u, y: 16 * u))
-        tip.line(to: NSPoint(x: 19.5 * u, y: 17.5 * u))
-        tip.line(to: NSPoint(x: 15 * u, y: 21 * u))
-        tip.close()
-        W95.black.setFill(); tip.fill()
+        NSGraphicsContext.current?.imageInterpolation = .high
+
+        // tile: macOS-style rounded square with a soft sky gradient
+        let tile = NSRect(x: 6 * u, y: 6 * u, width: 88 * u, height: 88 * u)
+        let tilePath = NSBezierPath(roundedRect: tile, xRadius: 20 * u, yRadius: 20 * u)
+        NSGraphicsContext.saveGraphicsState()
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor(white: 0, alpha: 0.35)
+        shadow.shadowOffset = NSSize(width: 0, height: -2 * u)   // flipped context
+        shadow.shadowBlurRadius = 3 * u
+        shadow.set()
+        C(0.05, 0.25, 0.55).setFill(); tilePath.fill()
+        NSGraphicsContext.restoreGraphicsState()
+        NSGraphicsContext.saveGraphicsState()
+        tilePath.addClip()
+        NSGradient(starting: C(0.36, 0.72, 1.0), ending: C(0.0, 0.33, 0.78))!.draw(in: tile, angle: 90)
+        NSGraphicsContext.restoreGraphicsState()
+
+        // palette board (classic artist's palette with a thumb hole)
+        let pal = NSBezierPath()
+        pal.move(to: P(50, 22))
+        pal.curve(to: P(82, 50), controlPoint1: P(70, 20), controlPoint2: P(86, 34))
+        pal.curve(to: P(66, 76), controlPoint1: P(80, 62), controlPoint2: P(78, 66))
+        pal.curve(to: P(52, 70), controlPoint1: P(58, 82), controlPoint2: P(52, 80))
+        pal.curve(to: P(40, 66), controlPoint1: P(50, 62), controlPoint2: P(44, 62))
+        pal.curve(to: P(18, 50), controlPoint1: P(24, 74), controlPoint2: P(14, 62))
+        pal.curve(to: P(50, 22), controlPoint1: P(20, 34), controlPoint2: P(32, 24))
+        pal.close()
+        NSGraphicsContext.saveGraphicsState()
+        let ps = NSShadow()
+        ps.shadowColor = NSColor(white: 0, alpha: 0.3)
+        ps.shadowOffset = NSSize(width: 0, height: -2 * u)
+        ps.shadowBlurRadius = 2.5 * u
+        ps.set()
+        C(0.98, 0.93, 0.80).setFill(); pal.fill()
+        NSGraphicsContext.restoreGraphicsState()
+        C(0.55, 0.38, 0.18).setStroke(); pal.lineWidth = 1.6 * u; pal.stroke()
+
+        // thumb hole
+        let hole = NSBezierPath(ovalIn: NSRect(x: 36 * u, y: 52 * u, width: 9 * u, height: 7 * u))
+        C(0.05, 0.28, 0.6).setFill(); hole.fill()
+        C(0.55, 0.38, 0.18).setStroke(); hole.lineWidth = 1.2 * u; hole.stroke()
+
+        // paint blobs (the classic Windows primaries)
+        let blobs: [(CGFloat, CGFloat, NSColor)] = [
+            (30, 40, C(0.93, 0.12, 0.12)), (44, 31, C(1.0, 0.85, 0.05)),
+            (60, 31, C(0.1, 0.65, 0.2)), (72, 44, C(0.1, 0.25, 0.9)),
+            (68, 60, C(0.7, 0.2, 0.8)),
+        ]
+        for (x, y, c) in blobs {
+            let r = NSRect(x: (x - 5.5) * u, y: (y - 5.5) * u, width: 11 * u, height: 11 * u)
+            let o = NSBezierPath(ovalIn: r)
+            c.setFill(); o.fill()
+            NSColor(white: 1, alpha: 0.55).setFill()
+            NSBezierPath(ovalIn: NSRect(x: (x - 3.5) * u, y: (y - 3.8) * u, width: 3.5 * u, height: 2.5 * u)).fill()
+            NSColor(white: 0, alpha: 0.35).setStroke(); o.lineWidth = 0.8 * u; o.stroke()
+        }
+
+        // brush: diagonal handle, metal ferrule, and a loaded tip
+        NSGraphicsContext.saveGraphicsState()
+        let bs = NSShadow()
+        bs.shadowColor = NSColor(white: 0, alpha: 0.4)
+        bs.shadowOffset = NSSize(width: 1 * u, height: -1.5 * u)
+        bs.shadowBlurRadius = 2 * u
+        bs.set()
+        let handle = NSBezierPath()
+        handle.move(to: P(82, 18)); handle.line(to: P(58, 52))
+        handle.lineWidth = 5.5 * u; handle.lineCapStyle = .round
+        C(0.82, 0.55, 0.22).setStroke(); handle.stroke()
+        NSGraphicsContext.restoreGraphicsState()
+        let ferrule = NSBezierPath()
+        ferrule.move(to: P(61, 48)); ferrule.line(to: P(54, 58))
+        ferrule.lineWidth = 6.2 * u; ferrule.lineCapStyle = .butt
+        C(0.78, 0.8, 0.84).setStroke(); ferrule.stroke()
+        let bristle = NSBezierPath()
+        bristle.move(to: P(55.5, 56)); bristle.line(to: P(49, 66))
+        bristle.lineWidth = 5.4 * u; bristle.lineCapStyle = .round
+        C(0.93, 0.12, 0.12).setStroke(); bristle.stroke()
         return true
     }
 }
