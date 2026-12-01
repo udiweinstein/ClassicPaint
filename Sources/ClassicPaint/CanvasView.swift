@@ -233,12 +233,61 @@ final class CanvasView: NSView {
                 NSColor.white.setFill(); r.fill()
                 W95.navy.setStroke(); NSBezierPath(rect: r.insetBy(dx: 0.5, dy: 0.5)).stroke()
             }
+            drawSelectionActions()
         }
         if textView != nil { dashedRect(viewRect(textRect).insetBy(dx: -1, dy: -1), g) }
 
         for (_, r) in handleRects() { W95.navy.setFill(); r.fill() }
         if resizeMode != 0 {
             dashedRect(viewRect(CGRect(x: 0, y: 0, width: resizeSize.x, height: resizeSize.y)), g)
+        }
+    }
+
+    // MARK: Selection actions (floating bar under a selection, like modern Paint)
+
+    private static let selectionActionTitles = ["Smart Erase", "Remove Background"]
+    private static let selectionActionFont = NSFont.systemFont(ofSize: 11)
+
+    /// Button rects (view coordinates) for the floating action bar; empty when there is no bar.
+    private func selectionActionRects() -> [NSRect] {
+        guard let s = selection, !dragging, textView == nil,
+              ps.tool == .select || ps.tool == .freeSelect else { return [] }
+        let attrs: [NSAttributedString.Key: Any] = [.font: Self.selectionActionFont]
+        let widths = Self.selectionActionTitles.map { ceil(($0 as NSString).size(withAttributes: attrs).width) + 16 }
+        let h: CGFloat = 22, gap: CGFloat = 4, pad: CGFloat = 3
+        let total = widths.reduce(0, +) + gap * CGFloat(widths.count - 1) + pad * 2
+        let sr = viewRect(s.rect)
+        var x = sr.minX
+        var y = sr.maxY + 8
+        if y + h + pad * 2 > bounds.maxY { y = sr.minY - 8 - h - pad * 2 }   // no room below: go above
+        x = max(2, min(x, bounds.maxX - total - 2))
+        y = max(2, y)
+        var rects: [NSRect] = []
+        var cx = x + pad
+        for w in widths { rects.append(NSRect(x: cx, y: y + pad, width: w, height: h)); cx += w + gap }
+        return rects
+    }
+
+    private func drawSelectionActions() {
+        let rects = selectionActionRects()
+        guard let first = rects.first, let last = rects.last else { return }
+        let panel = NSRect(x: first.minX - 3, y: first.minY - 3, width: last.maxX - first.minX + 6, height: first.height + 6)
+        W95.face.setFill(); panel.fill()
+        W95.white.setFill(); NSRect(x: panel.minX, y: panel.minY, width: panel.width, height: 1).fill()
+        NSRect(x: panel.minX, y: panel.minY, width: 1, height: panel.height).fill()
+        W95.black.setFill(); NSRect(x: panel.minX, y: panel.maxY - 1, width: panel.width, height: 1).fill()
+        NSRect(x: panel.maxX - 1, y: panel.minY, width: 1, height: panel.height).fill()
+        let attrs: [NSAttributedString.Key: Any] = [.font: Self.selectionActionFont, .foregroundColor: W95.black]
+        for (r, title) in zip(rects, Self.selectionActionTitles) {
+            W95.face.setFill(); r.fill()
+            W95.white.setFill(); NSRect(x: r.minX, y: r.minY, width: r.width - 1, height: 1).fill()
+            NSRect(x: r.minX, y: r.minY, width: 1, height: r.height - 1).fill()
+            W95.shadow.setFill(); NSRect(x: r.minX + 1, y: r.maxY - 2, width: r.width - 2, height: 1).fill()
+            NSRect(x: r.maxX - 2, y: r.minY + 1, width: 1, height: r.height - 2).fill()
+            W95.black.setFill(); NSRect(x: r.minX, y: r.maxY - 1, width: r.width, height: 1).fill()
+            NSRect(x: r.maxX - 1, y: r.minY, width: 1, height: r.height).fill()
+            let sz = (title as NSString).size(withAttributes: attrs)
+            (title as NSString).draw(at: NSPoint(x: r.midX - sz.width / 2, y: r.midY - sz.height / 2), withAttributes: attrs)
         }
     }
 
@@ -285,6 +334,11 @@ final class CanvasView: NSView {
         window?.makeFirstResponder(self)
         if dragging { return }
         let vp = convert(e.locationInWindow, from: nil)
+        if b == 0, let i = selectionActionRects().firstIndex(where: { $0.contains(vp) }) {
+            if i == 0 { smartErase() } else { removeBackground() }
+            needsDisplay = true
+            return
+        }
         if b == 0, (ps.tool == .select || ps.tool == .freeSelect), let s = selection {
             let hi = selectionHandleHit(vp)
             if hi >= 0 {
